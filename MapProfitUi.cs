@@ -56,12 +56,14 @@ public sealed partial class MapProfitPlugin
                         ImGui.SameLine(); ImGui.TextColored(Muted, Settings.Pause ? "[paused]" : "[in town]");
                     }
                 }
+                int wholeSeconds = (int)run.ActiveSeconds;
+                double mapRate = wholeSeconds >= 1 ? run.ProfitExalted * 3600 / wholeSeconds : 0;
                 ImGui.TextColored(run.ProfitExalted >= 0 ? Green : Red,
-                    Money(run.ExaltedPerHour) + " ex/h (current map)");
+                    $"{Money(DisplayValue(mapRate))} {CurrencyUnit}/h (current map)");
                 ImGui.TextColored(Green, SessionRate(_tracker.Session) + " (session)");
                 ImGui.SameLine(); ImGui.TextColored(Muted, $"[{_tracker.Session.Runs.Count} maps]");
                 ImGui.Separator();
-                ImGui.TextColored(run.ProfitExalted >= 0 ? Green : Red, "Total: " + Signed(run.ProfitExalted) + " ex");
+                ImGui.TextColored(run.ProfitExalted >= 0 ? Green : Red, $"Total: {Signed(DisplayValue(run.ProfitExalted))} {CurrencyUnit}");
                 if (!Settings.Collapsed)
                 {
                     ImGui.Separator();
@@ -70,7 +72,7 @@ public sealed partial class MapProfitPlugin
                     if (Settings.ShowSession)
                     {
                         ImGui.Separator();
-                        ImGui.TextColored(Muted, "Session: " + Signed(_tracker.Session.ProfitExalted) + " ex  /  " + Duration(_tracker.Session.ActiveSeconds));
+                        ImGui.TextColored(Muted, $"Session: {Signed(DisplayValue(_tracker.Session.ProfitExalted))} {CurrencyUnit}  /  {Duration(_tracker.Session.ActiveSeconds)}");
                     }
                 }
                 if (!_prices.Status.Contains("connected", StringComparison.Ordinal))
@@ -90,30 +92,39 @@ public sealed partial class MapProfitPlugin
 
     private void DrawLoot(MapRun run, int maximum, bool compact)
     {
-        var rows = run.Loot.Values.Where(x => x.Quantity != 0)
+        double minPrice = Settings.HideBelowMinPrice ? Math.Max(0, Settings.MinDisplayPrice.Value) : 0;
+        bool hasAnyLoot = run.Loot.Values.Any(x => x.Quantity != 0);
+        var rows = run.Loot.Values.Where(x => x.Quantity != 0 && (!Settings.HideNonUniqueEquipment || !IsNonUniqueEquipment(x)))
             .GroupBy(x => (x.Name, Unknown: x.UnpricedQuantity != 0))
             .Select(g => new { g.Key.Name, g.Key.Unknown, Quantity = g.Sum(x => x.Quantity), Exalted = g.Sum(x => x.Exalted), LastPickup = g.Max(x => x.LastPickupUtc), Keys = g.Select(x => x.Key).ToArray() })
             .Where(x => x.Quantity != 0 || Math.Abs(x.Exalted) > 0.000001).ToList();
-        var priced = rows.Where(x => !x.Unknown).OrderByDescending(x => x.Exalted).ToList();
+        var priced = rows.Where(x => !x.Unknown && Math.Abs(DisplayValue(x.Exalted)) >= minPrice).OrderByDescending(x => x.Exalted).ToList();
+        var unpriced = rows.Where(x => !Settings.HideUnpriced && x.Unknown).OrderByDescending(x => Math.Abs(x.Quantity)).ToList();
         if (compact && _tracker.InCombatArea && !Settings.Pause && !_ledger.HasBaseline)
             ImGui.TextColored(Gold, _status);
-        else if (rows.Count == 0)
+        else if (!hasAnyLoot)
             ImGui.TextColored(Muted, "No loot recorded yet");
+        else if (priced.Count == 0 && unpriced.Count == 0)
+            ImGui.TextColored(Muted, "All loot hidden by filters");
         bool canCorrect = !compact && _tracker.Session.Runs.Contains(run);
-        if (ImGui.BeginTable("Loot" + run.Id, canCorrect ? 3 : 2, ImGuiTableFlags.SizingStretchProp))
+        var visiblePriced = priced.Take(maximum).ToList();
+        if (visiblePriced.Count > 0 && ImGui.BeginTable("Loot" + run.Id, canCorrect ? 3 : 2, ImGuiTableFlags.SizingStretchProp))
         {
+            float valueWidth = visiblePriced.Max(e => ImGui.CalcTextSize(Money(DisplayValue(e.Exalted))).X) + 6 * Settings.FontScale.Value;
             ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch);
-            ImGui.TableSetupColumn("Exalted", ImGuiTableColumnFlags.WidthFixed, 76 * Settings.FontScale.Value);
+            ImGui.TableSetupColumn(CurrencyColumn, ImGuiTableColumnFlags.WidthFixed, valueWidth);
             if (canCorrect) ImGui.TableSetupColumn("Correct", ImGuiTableColumnFlags.WidthFixed, 28);
-            foreach (var entry in priced.Take(maximum))
+            foreach (var entry in visiblePriced)
             {
                 ImGui.TableNextRow(); ImGui.TableNextColumn();
                 var color = LootColor(entry.Quantity, entry.LastPickup);
-                string label = $"{(entry.Quantity >= 0 ? "+" : "-")} {entry.Name}  x{Math.Abs(entry.Quantity)}";
-                ImGui.TextColored(color, compact ? Fit(label, ImGui.GetContentRegionAvail().X) : label);
+                string prefix = $"{(entry.Quantity >= 0 ? "+" : "-")} {entry.Name}";
+                string suffix = $"  x{Math.Abs(entry.Quantity)}";
+                string label = prefix + suffix;
+                ImGui.TextColored(color, compact ? FitWithSuffix(prefix, suffix, ImGui.GetContentRegionAvail().X) : label);
                 if (ImGui.IsItemHovered()) ImGui.SetTooltip(label);
                 ImGui.TableNextColumn();
-                string value = Money(entry.Exalted);
+                string value = Money(DisplayValue(entry.Exalted));
                 ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(value).X));
                 ImGui.TextColored(color, value);
                 if (canCorrect)
@@ -125,16 +136,17 @@ public sealed partial class MapProfitPlugin
             ImGui.EndTable();
         }
         if (priced.Count > maximum) ImGui.TextColored(Muted, $"+ {priced.Count - maximum} more rows (History)");
-        var unpriced = rows.Where(x => x.Unknown).OrderByDescending(x => Math.Abs(x.Quantity)).ToList();
-        if (Settings.ShowUnpriced && unpriced.Count > 0)
+        if (unpriced.Count > 0)
         {
             ImGui.TextColored(Muted, "-- No Price --");
             foreach (var entry in unpriced.Take(compact ? 4 : int.MaxValue))
             {
                 if (canCorrect) { DrawRemoveLootButton(run, entry.Keys); ImGui.SameLine(); }
-                string label = $"{(entry.Quantity >= 0 ? "+" : "-")} {entry.Name}  x{Math.Abs(entry.Quantity)}";
-                ImGui.TextColored(LootColor(entry.Quantity, entry.LastPickup), compact ? Fit(label, ImGui.GetContentRegionAvail().X) : label);
-                if (ImGui.IsItemHovered()) ImGui.SetTooltip(label + "\nNot included in the Exalted Orb total.");
+                string prefix = $"{(entry.Quantity >= 0 ? "+" : "-")} {entry.Name}";
+                string suffix = $"  x{Math.Abs(entry.Quantity)}";
+                string label = prefix + suffix;
+                ImGui.TextColored(LootColor(entry.Quantity, entry.LastPickup), compact ? FitWithSuffix(prefix, suffix, ImGui.GetContentRegionAvail().X) : label);
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip(label + "\nNot included in the profit total.");
             }
             if (compact && unpriced.Count > 4) ImGui.TextColored(Muted, $"+ {unpriced.Count - 4} unpriced rows (History)");
         }
@@ -160,14 +172,14 @@ public sealed partial class MapProfitPlugin
             }
             DrawSessionArchives();
             var displayed = _archivePreview?.Data ?? _tracker.Session;
-            ImGui.TextColored(Green, $"{displayed.Runs.Count} maps | {Signed(displayed.ProfitExalted)} ex | {SessionRate(displayed)}");
+            ImGui.TextColored(Green, $"{displayed.Runs.Count} maps | {Signed(DisplayValue(displayed.ProfitExalted))} {CurrencyUnit} | {SessionRate(displayed)}");
             ImGui.TextDisabled($"Rate: {displayed.RateMapCount} map checkpoints / {Duration(displayed.RateSeconds)}. Updates on map exit.");
             DrawStatisticsComparison(displayed);
             ImGui.Separator();
             if (ImGui.BeginTable("Runs", 5, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY, new Vector2(0, 230)))
             {
                 ImGui.TableSetupColumn("Map"); ImGui.TableSetupColumn("Started");
-                ImGui.TableSetupColumn("Time"); ImGui.TableSetupColumn("Profit (ex)"); ImGui.TableSetupColumn("ex/h");
+                ImGui.TableSetupColumn("Time"); ImGui.TableSetupColumn($"Profit ({CurrencyUnit})"); ImGui.TableSetupColumn($"{CurrencyUnit}/h");
                 ImGui.TableSetupScrollFreeze(0, 1); ImGui.TableHeadersRow();
                 foreach (var run in displayed.Runs.AsEnumerable().Reverse())
                 {
@@ -175,8 +187,8 @@ public sealed partial class MapProfitPlugin
                     if (ImGui.Selectable(run.Name + "##" + run.Id, _selectedRun == run.Id, ImGuiSelectableFlags.SpanAllColumns)) _selectedRun = run.Id;
                     ImGui.TableNextColumn(); ImGui.TextUnformatted(run.Started.ToLocalTime().ToString("MM-dd HH:mm"));
                     ImGui.TableNextColumn(); ImGui.TextUnformatted(Duration(run.ActiveSeconds));
-                    ImGui.TableNextColumn(); ImGui.TextColored(run.ProfitExalted >= 0 ? Green : Red, Signed(run.ProfitExalted));
-                    ImGui.TableNextColumn(); ImGui.TextUnformatted(Money(run.ExaltedPerHour));
+                    ImGui.TableNextColumn(); ImGui.TextColored(run.ProfitExalted >= 0 ? Green : Red, Signed(DisplayValue(run.ProfitExalted)));
+                    ImGui.TableNextColumn(); ImGui.TextUnformatted(Money(DisplayValue(run.ExaltedPerHour)));
                 }
                 ImGui.EndTable();
             }
@@ -199,8 +211,8 @@ public sealed partial class MapProfitPlugin
         ImGui.TextColored(Gold, "Map Profit 1.3.0 | PoE2");
         base.DrawSettings();
         ImGui.Separator();
-        ImGui.TextWrapped("Tracks picked-up inventory changes. Spending / dropping in a map subtracts value; stash, trade and town changes do not. NinjaPricer provides prices in Exalted Orbs (ex). No Price items are excluded from totals.");
-        ImGui.TextWrapped("Session ex/h uses map-exit checkpoints, weighted by map time. The current unfinished segment is not extrapolated. First estimate requires at least 2 minutes across checkpointed maps. No preparation time or new entry investment is added.");
+        ImGui.TextWrapped("Tracks picked-up inventory changes. Spending / dropping in a map subtracts value; stash, trade and town changes do not. NinjaPricer provides prices in Exalted Orbs (ex), optionally converted to Chaos Orbs (c). No Price items are excluded from totals.");
+        ImGui.TextWrapped("Session currency/h uses map-exit checkpoints, weighted by map time. The current unfinished segment is not extrapolated. First estimate requires at least 2 minutes across checkpointed maps. No preparation time or new entry investment is added.");
         if (ImGui.Button("Open history / full loot")) Settings.ShowHistory.Value = true;
         if (ImGui.Button("Start a new run in this area")) NewRun();
         if (ImGui.Button("New session (archive current)")) NewSession();
@@ -217,8 +229,31 @@ public sealed partial class MapProfitPlugin
         if (_storageError != null) ImGui.TextColored(Red, _storageError);
         if (_notice != null) ImGui.TextWrapped(_notice);
     }
+    private bool IsNonUniqueEquipment(LootEntry entry)
+    {
+        if (entry.IsNonUniqueEquipment) return true;
+        if (entry.IsUnique || !entry.Key.StartsWith("inventory:", StringComparison.Ordinal)) return false;
+        int pathStart = entry.Key.IndexOf(':', 10);
+        if (pathStart < 0 || pathStart + 1 >= entry.Key.Length) return false;
+        string path = entry.Key[(pathStart + 1)..];
+        if (!InventoryReader.IsEquipmentPath(path)) return false;
+        if (entry.Name.Contains("(unique)", StringComparison.OrdinalIgnoreCase)) return false;
+        string cleanName = entry.Name.EndsWith(" [corrupted]", StringComparison.OrdinalIgnoreCase)
+            ? entry.Name[..^" [corrupted]".Length] : entry.Name;
+        var baseType = GameController.Files.BaseItemTypes.Translate(path);
+        return baseType != null
+            ? string.Equals(cleanName, baseType.BaseName, StringComparison.OrdinalIgnoreCase)
+            : entry.UnpricedQuantity != 0;
+    }
+    private bool UseChaos => Settings.ShowPricesInChaos && _prices.ChaosExalted is > 0;
+    private string CurrencyUnit => UseChaos ? "c" : "ex";
+    private string CurrencyColumn => UseChaos ? "Chaos" : "Exalted";
+    private double DisplayValue(double exalted) => UseChaos ? exalted / _prices.ChaosExalted!.Value : exalted;
+    private double MinPriceExalted => Settings.HideBelowMinPrice
+        ? Math.Max(0, Settings.MinDisplayPrice.Value) * (UseChaos ? _prices.ChaosExalted!.Value : 1.0)
+        : 0;
     private static string Money(double value) => value.ToString("0.00", CultureInfo.InvariantCulture);
-    private static string SessionRate(ProfitSession session) => session.HasReliableRate ? Money(session.ExaltedPerHour) + " ex/h" : "-- ex/h (collecting maps)";
+    private string SessionRate(ProfitSession session) => session.HasReliableRate ? $"{Money(DisplayValue(session.ExaltedPerHour))} {CurrencyUnit}/h" : $"-- {CurrencyUnit}/h (collecting maps)";
     private Vector4 LootColor(int quantity, DateTimeOffset lastPickup)
     {
         if (quantity < 0) return Red;
@@ -237,6 +272,13 @@ public sealed partial class MapProfitPlugin
         if (ImGui.CalcTextSize(text).X <= width) return text;
         int length = text.Length;
         while (length > 0 && ImGui.CalcTextSize(text[..length] + "...").X > width) length--;
-        return text[..length] + "...";
+        return text[..length].TrimEnd() + "...";
+    }
+    private static string FitWithSuffix(string text, string suffix, float width)
+    {
+        if (ImGui.CalcTextSize(text + suffix).X <= width) return text + suffix;
+        int length = text.Length;
+        while (length > 0 && ImGui.CalcTextSize(text[..length].TrimEnd() + "..." + suffix).X > width) length--;
+        return text[..length].TrimEnd() + "..." + suffix;
     }
 }

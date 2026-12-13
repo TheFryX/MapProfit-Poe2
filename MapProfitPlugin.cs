@@ -64,6 +64,7 @@ public sealed partial class MapProfitPlugin : BaseSettingsPlugin<MapProfitSettin
             _timing = false;
             _ledger.Forget();
             _gate.Reset();
+            _settleUntil = now + Settings.SettleMs.Value;
             _status = "Waiting for game / loading";
             return;
         }
@@ -115,6 +116,7 @@ public sealed partial class MapProfitPlugin : BaseSettingsPlugin<MapProfitSettin
             if (suppress != _wasSuppressed)
             {
                 _ledger.Forget(); _gate.Reset(); _wasSuppressed = suppress;
+                if (!suppress) _settleUntil = Math.Max(_settleUntil, now + 300);
             }
             if (suppress || _tracker.Session.Current == null)
             {
@@ -122,7 +124,7 @@ public sealed partial class MapProfitPlugin : BaseSettingsPlugin<MapProfitSettin
                     transfer != null ? transfer + " open - not recording" : "Waiting for map";
                 return;
             }
-            if (!_inventory.TryRead(now, out var snapshot, out var reason))
+            if (!_inventory.TryRead(now, _ledger.IsEquippedAddress, out var snapshot, out var equipped, out var reason))
             {
                 _gate.Reset(); _status = reason; return;
             }
@@ -131,6 +133,7 @@ public sealed partial class MapProfitPlugin : BaseSettingsPlugin<MapProfitSettin
                 _status = "Validating initial inventory"; return;
             }
             bool hadBaseline = _ledger.HasBaseline;
+            _ledger.RememberEquipped(equipped);
             _ledger.Apply(snapshot, _tracker.Session.Current);
             _status = hadBaseline ? "Recording pickups and spending" : "Inventory baseline ready";
         }

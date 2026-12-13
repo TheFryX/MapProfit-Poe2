@@ -85,7 +85,7 @@ public sealed partial class MapProfitPlugin
         if (ImGui.BeginTable("SessionArchives", 4, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY, new System.Numerics.Vector2(0, 150)))
         {
             ImGui.TableSetupColumn("Started"); ImGui.TableSetupColumn("Maps");
-            ImGui.TableSetupColumn("Profit (ex)"); ImGui.TableSetupColumn("Map time");
+            ImGui.TableSetupColumn($"Profit ({CurrencyUnit})"); ImGui.TableSetupColumn("Map time");
             ImGui.TableSetupScrollFreeze(0, 1); ImGui.TableHeadersRow();
             foreach (var archive in _archives)
             {
@@ -97,7 +97,7 @@ public sealed partial class MapProfitPlugin
                     _archivePreview = archive; _selectedRun = null;
                 }
                 ImGui.TableNextColumn(); ImGui.TextUnformatted(session.Runs.Count.ToString());
-                ImGui.TableNextColumn(); ImGui.TextUnformatted(Signed(session.ProfitExalted));
+                ImGui.TableNextColumn(); ImGui.TextUnformatted(Signed(DisplayValue(session.ProfitExalted)));
                 ImGui.TableNextColumn(); ImGui.TextUnformatted(Duration(session.ActiveSeconds));
             }
             ImGui.EndTable();

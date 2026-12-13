@@ -14,7 +14,7 @@ public sealed partial class MapProfitPlugin
     private void QueueExitSummary(MapRun run)
     {
         if (!Settings.ShowExitSummary || run.ActiveSeconds <= 0) return;
-        _exitSummary = MapExitSummary.From(run);
+        _exitSummary = MapExitSummary.From(run, MinPriceExalted, Settings.HideNonUniqueEquipment ? IsNonUniqueEquipment : null);
         _exitSummaryExpires = _clock.ElapsedMilliseconds + Settings.ExitSummarySeconds.Value * 1000L;
     }
 
@@ -58,19 +58,20 @@ public sealed partial class MapProfitPlugin
         if (ImGui.Begin("Map Profit exit summary###MapProfitExitSummary", flags))
         {
             ImGui.TextColored(Gold, Fit(summary.Name, ImGui.GetContentRegionAvail().X));
-            ImGui.TextColored(summary.Profit >= 0 ? Green : Red, Signed(summary.Profit) + " ex  |  " + Duration(summary.Seconds));
+            ImGui.TextColored(summary.Profit >= 0 ? Green : Red, $"{Signed(DisplayValue(summary.Profit))} {CurrencyUnit}  |  {Duration(summary.Seconds)}");
             ImGui.Separator();
             if (summary.TopLoot.Length == 0) ImGui.TextColored(Muted, "No priced loot");
             else if (ImGui.BeginTable("ExitTopLoot", 2, ImGuiTableFlags.SizingStretchProp))
             {
+                float valueWidth = summary.TopLoot.Max(i => ImGui.CalcTextSize(Money(DisplayValue(i.Exalted))).X) + 6;
                 ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch);
-                ImGui.TableSetupColumn("Exalted", ImGuiTableColumnFlags.WidthFixed, 58);
+                ImGui.TableSetupColumn(CurrencyColumn, ImGuiTableColumnFlags.WidthFixed, valueWidth);
                 foreach (var item in summary.TopLoot)
                 {
                     ImGui.TableNextRow(); ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(Fit(item.Name + " x" + item.Quantity, ImGui.GetContentRegionAvail().X));
+                    ImGui.TextUnformatted(FitWithSuffix(item.Name, " x" + item.Quantity, ImGui.GetContentRegionAvail().X));
                     ImGui.TableNextColumn();
-                    string value = Money(item.Exalted);
+                    string value = Money(DisplayValue(item.Exalted));
                     ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(value).X));
                     ImGui.TextColored(Green, value);
                 }

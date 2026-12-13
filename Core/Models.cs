@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace MapProfit.Core;
 
-public sealed record ItemSnapshot(string Key, string Name, int Quantity, double? UnitExalted, bool IsEquipped = false);
+public sealed record ItemSnapshot(string Key, string Name, int Quantity, double? UnitExalted, bool IsEquipped = false, bool IsNonUniqueEquipment = false, bool IsUnique = false);
 
 public sealed class LootEntry
 {
@@ -12,6 +12,8 @@ public sealed class LootEntry
     public double? UnitExalted { get; set; }
     public double Exalted { get; set; }
     public int UnpricedQuantity { get; set; }
+    public bool IsNonUniqueEquipment { get; set; }
+    public bool IsUnique { get; set; }
     [JsonIgnore] public DateTimeOffset LastPickupUtc { get; set; }
 }
 

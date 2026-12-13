@@ -39,7 +39,7 @@ public sealed partial class MapProfitPlugin
             if (ImGui.IsItemDeactivated() && !Settings.LockPanel) SavePanelSettings();
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(Settings.LockPanel ? "Panel locked. Click the padlock to unlock."
-                    : "Drag the map name to move. Padlock fixes the position.\nSession ex/h updates after map exit, using all map checkpoints.");
+                    : "Drag the map name to move. Padlock fixes the position.\nSession currency/h updates after map exit, using all map checkpoints.");
             draw.AddText(titlePos, ImGui.GetColorU32(Gold), Fit(_tracker.Session.Current?.Name ?? "Map Profit", titleWidth));
             ImGui.SameLine();
             if (ImGui.SmallButton(Settings.Collapsed ? "+" : "-"))
@@ -47,7 +47,7 @@ public sealed partial class MapProfitPlugin
                 Settings.Collapsed.Value = !Settings.Collapsed.Value;
                 SavePanelSettings();
             }
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Settings.Collapsed ? "Expand loot and statistics" : "Collapse to map, total and ex/h");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Settings.Collapsed ? "Expand loot and statistics" : "Collapse to map, total and currency/h");
             ImGui.SameLine();
             var lockPos = ImGui.GetCursorScreenPos();
             if (ImGui.InvisibleButton("MapProfitPadlock", new Vector2(22, height)))
@@ -73,6 +73,20 @@ public sealed partial class MapProfitPlugin
                 ImGui.TextDisabled("0 = invisible background; text stays readable");
                 bool highlight = Settings.HighlightNewLoot.Value;
                 if (ImGui.Checkbox("Highlight new loot", ref highlight)) { Settings.HighlightNewLoot.Value = highlight; SavePanelSettings(); }
+                bool showChaos = Settings.ShowPricesInChaos.Value;
+                if (ImGui.Checkbox("Display prices in Chaos Orbs", ref showChaos)) { Settings.ShowPricesInChaos.Value = showChaos; SavePanelSettings(); }
+                bool hideUnpriced = Settings.HideUnpriced.Value;
+                if (ImGui.Checkbox("Hide items without price", ref hideUnpriced)) { Settings.HideUnpriced.Value = hideUnpriced; SavePanelSettings(); }
+                bool hideEquipment = Settings.HideNonUniqueEquipment.Value;
+                if (ImGui.Checkbox("Hide non-unique equipment", ref hideEquipment)) { Settings.HideNonUniqueEquipment.Value = hideEquipment; SavePanelSettings(); }
+                bool hideBelow = Settings.HideBelowMinPrice.Value;
+                if (ImGui.Checkbox("Hide items below minimum price", ref hideBelow)) { Settings.HideBelowMinPrice.Value = hideBelow; SavePanelSettings(); }
+                if (Settings.HideBelowMinPrice)
+                {
+                    float minPrice = Settings.MinDisplayPrice.Value;
+                    if (ImGui.DragFloat($"Min price ({CurrencyUnit})", ref minPrice, 0.1f, 0f, 1000f, "%.2f")) Settings.MinDisplayPrice.Value = Math.Max(0f, minPrice);
+                    if (ImGui.IsItemDeactivatedAfterEdit()) SavePanelSettings();
+                }
                 DrawStatisticsOptions();
                 if (ImGui.Button("History / restore sessions")) { Settings.ShowHistory.Value = true; ImGui.CloseCurrentPopup(); }
                 if (ImGui.Button(Settings.Pause ? "Resume recording" : "Pause recording")) Settings.Pause.Value = !Settings.Pause.Value;

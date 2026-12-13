@@ -2,6 +2,7 @@ using ExileCore2;
 using System.Diagnostics;
 using ExileCore2.PoEMemory.Components;
 using ExileCore2.PoEMemory.MemoryObjects;
+using ExileCore2.PoEMemory.Models;
 using MapProfit.Core;
 
 namespace MapProfit;
@@ -9,11 +10,14 @@ namespace MapProfit;
 internal sealed class NinjaPriceBridge(GameController controller)
 {
     private Func<Entity, double>? _getValue;
-    private long _nextConnect;
+    private Func<BaseItemType, double>? _getBaseValue;
+    private BaseItemType? _chaosType;
+    private long _nextConnect, _nextRate;
     private readonly Dictionary<string, (double? Price, long Expires)> _cache = [];
     private readonly Queue<string> _queue = new();
     private readonly Dictionary<string, Entity> _pending = [];
     public string Status { get; private set; } = "Waiting for NinjaPricer";
+    public double? ChaosExalted { get; private set; }
 
     public double? GetUnitPrice(Entity entity, string key, long now)
     {
@@ -32,10 +36,24 @@ internal sealed class NinjaPriceBridge(GameController controller)
             try
             {
                 var method = controller.PluginBridge.GetMethod<Func<Entity, double>>("NinjaPrice.GetValue");
+                var baseMethod = controller.PluginBridge.GetMethod<Func<BaseItemType, double>>("NinjaPrice.GetBaseItemTypeValue");
                 if (method != _getValue) { Clear(); _getValue = method; }
+                _getBaseValue = baseMethod;
                 Status = _getValue == null ? "Enable NinjaPricer to get prices" : "NinjaPricer connected";
             }
-            catch { Clear(); _getValue = null; Status = "NinjaPricer bridge unavailable"; }
+            catch { Clear(); _getValue = null; _getBaseValue = null; ChaosExalted = null; Status = "NinjaPricer bridge unavailable"; }
+        }
+        if (_getBaseValue != null && now >= _nextRate)
+        {
+            try
+            {
+                _chaosType ??= controller.Files.BaseItemTypes.Translate("Metadata/Items/Currency/CurrencyRerollRare")
+                    ?? controller.Files.BaseItemTypes.Contents.Values.FirstOrDefault(x => x.BaseName == "Chaos Orb");
+                double rate = _chaosType != null ? _getBaseValue(_chaosType) : 0;
+                ChaosExalted = double.IsFinite(rate) && rate > 0 ? rate : null;
+                _nextRate = now + (ChaosExalted.HasValue ? 30000 : 3000);
+            }
+            catch { _nextRate = now + 3000; }
         }
         if (_getValue == null) return;
         long start = Stopwatch.GetTimestamp();

@@ -25,7 +25,11 @@ public sealed class MapProfitSettings : ISettings
     [Menu("Font scale")] public RangeNode<float> FontScale { get; set; } = new(1f, 0.7f, 2f);
     [Menu("Background opacity (0 = invisible)")] public RangeNode<float> Opacity { get; set; } = new(0.65f, 0f, 1f);
     [Menu("Maximum priced rows")] public RangeNode<int> MaxRows { get; set; } = new(12, 3, 40);
-    [Menu("Show items without price")] public ToggleNode ShowUnpriced { get; set; } = new(true);
+    [Menu("Display prices in Chaos Orbs")] public ToggleNode ShowPricesInChaos { get; set; } = new(false);
+    [Menu("Hide items without price")] public ToggleNode HideUnpriced { get; set; } = new(false);
+    [Menu("Hide non-unique equipment")] public ToggleNode HideNonUniqueEquipment { get; set; } = new(false);
+    [Menu("Hide items below minimum price")] public ToggleNode HideBelowMinPrice { get; set; } = new(false);
+    [Menu("Minimum displayed price (ex / c)")] public RangeNode<float> MinDisplayPrice { get; set; } = new(1f, 0f, 100f);
     [Menu("Show session summary")] public ToggleNode ShowSession { get; set; } = new(true);
     [Menu("Show panel in hideout / town")] public ToggleNode ShowInTown { get; set; } = new(true);
     [Menu("Hide panel behind large game panels")] public ToggleNode HideWithPanels { get; set; } = new(false);
