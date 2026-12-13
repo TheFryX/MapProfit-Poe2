@@ -110,14 +110,16 @@ public sealed partial class MapProfitPlugin : BaseSettingsPlugin<MapProfitSettin
             _prices.Pump(now);
             if (now < _nextPoll || now < _settleUntil) return;
             _nextPoll = now + Settings.PollMs.Value;
-            bool suppress = paused || peaceful || HasTransferPanel();
+            var transfer = paused || peaceful ? null : ActiveTransferPanel();
+            bool suppress = paused || peaceful || transfer != null;
             if (suppress != _wasSuppressed)
             {
                 _ledger.Forget(); _gate.Reset(); _wasSuppressed = suppress;
             }
             if (suppress || _tracker.Session.Current == null)
             {
-                _status = paused ? "Paused" : peaceful ? "In town - map suspended" : "Transfer panel open - not recording";
+                _status = paused ? "Paused" : peaceful ? "In town - map suspended" :
+                    transfer != null ? transfer + " open - not recording" : "Waiting for map";
                 return;
             }
             if (!_inventory.TryRead(now, out var snapshot, out var reason))
@@ -139,14 +141,21 @@ public sealed partial class MapProfitPlugin : BaseSettingsPlugin<MapProfitSettin
         }
     }
 
-    private bool HasTransferPanel()
+    private string? ActiveTransferPanel()
     {
         var ui = GameController.IngameState.IngameUi;
-        return ui.StashElement?.IsVisible == true || ui.GuildStashElement?.IsVisible == true ||
-            ui.TradeWindow?.IsVisible == true || ui.SellWindow?.IsVisible == true ||
-            ui.PurchaseWindow?.IsVisible == true || ui.OfflineMerchantPanel?.IsVisible == true ||
-            ui.CurrencyExchangePanel?.IsVisible == true || ui.MarketPanel?.IsVisible == true ||
-            ui.DisenchantWindow?.IsVisible == true || ui.VisibleGemcuttingWindow?.IsVisible == true;
+        // MarketPanel is a search container. ExileCore2 can report it visible
+        // throughout combat. Only actual item transfer windows should pause pickups.
+        if (ui.StashElement?.IsVisible == true) return "Stash";
+        if (ui.GuildStashElement?.IsVisible == true) return "Guild stash";
+        if (ui.TradeWindow?.IsVisible == true) return "Trade";
+        if (ui.SellWindow?.IsVisible == true) return "Sell";
+        if (ui.PurchaseWindow?.IsVisible == true) return "Purchase";
+        if (ui.OfflineMerchantPanel?.IsVisible == true) return "Merchant";
+        if (ui.CurrencyExchangePanel?.IsVisible == true) return "Currency exchange";
+        if (ui.DisenchantWindow?.IsVisible == true) return "Disenchant";
+        if (ui.VisibleGemcuttingWindow?.IsVisible == true) return "Gemcutting";
+        return null;
     }
 
     private bool LoadCharacter(string character)

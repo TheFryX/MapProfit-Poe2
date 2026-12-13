@@ -41,13 +41,26 @@ internal sealed class InventoryReader(GameController controller, NinjaPriceBridg
                     if (inv.Columns <= 0 || inv.Rows <= 0) return false;
                     mainFound = true;
                 }
+                if (inv.InventSlot is not (InventorySlotE.MainInventory1 or
+                    InventorySlotE.ExpandedInventory1 or InventorySlotE.Cursor1))
+                {
+                    try
+                    {
+                        var equipment = inv.InventorySlotItems;
+                        if (equipment == null) continue;
+                        foreach (var slot in equipment)
+                            RememberOwnedItem(slot?.Item, result, seen);
+                    }
+                    catch (Exception) { }
+                    continue;
+                }
+
+                reason = "Waiting for " + inv.InventSlot;
                 var countBefore = inv.ItemCount;
                 var items = inv.InventorySlotItems;
                 if (items == null || countBefore < 0 || countBefore != items.Count) return false;
-                bool equipped = inv.InventSlot is not (InventorySlotE.MainInventory1 or
-                    InventorySlotE.ExpandedInventory1 or InventorySlotE.Cursor1);
-                foreach (var item in items)
-                    if (!ReadItem(item?.Item, now, result, seen, equipped)) return false;
+                foreach (var slot in items)
+                    if (!ReadItem(slot?.Item, now, result, seen)) return false;
                 if (inv.ItemCount != countBefore) return false;
             }
             reason = mainFound ? "Inventory ready" : "Main inventory unavailable";
@@ -56,16 +69,37 @@ internal sealed class InventoryReader(GameController controller, NinjaPriceBridg
         catch (Exception ex) { reason = "Inventory read pending: " + ex.GetType().Name; return false; }
     }
 
-    private bool ReadItem(Entity? entity, long now, Dictionary<string, ItemSnapshot> result, HashSet<long> seen, bool equipped)
+    private static void RememberOwnedItem(Entity? entity, Dictionary<string, ItemSnapshot> result, HashSet<long> seen)
+    {
+        try
+        {
+            if (entity == null || entity.Address == 0 || string.IsNullOrEmpty(entity.Path)) return;
+            string key = "inventory:" + entity.Address + ":" + entity.Path;
+            if (result.TryGetValue(key, out var item))
+                result[key] = item with { IsEquipped = true };
+            else
+                result[key] = new ItemSnapshot(key, entity.Path, 1, null, true);
+            if (seen.Add(entity.Address))
+                RememberSockets(entity, result, seen);
+        }
+        catch (Exception) { }
+    }
+
+    private static void RememberSockets(Entity entity, Dictionary<string, ItemSnapshot> result, HashSet<long> seen)
+    {
+        try
+        {
+            if (entity.GetComponent<Sockets>()?.SocketedItems is { } inserted)
+                foreach (var socketed in inserted)
+                    RememberOwnedItem(socketed?.ItemEntity, result, seen);
+        }
+        catch (Exception) { }
+    }
+
+    private bool ReadItem(Entity? entity, long now, Dictionary<string, ItemSnapshot> result, HashSet<long> seen)
     {
         if (entity == null || entity.Address == 0 || !entity.IsValid || string.IsNullOrEmpty(entity.Path)) return false;
-        if (!seen.Add(entity.Address))
-        {
-            string duplicateKey = "inventory:" + entity.Address + ":" + entity.Path;
-            if (equipped && result.TryGetValue(duplicateKey, out var duplicate))
-                result[duplicateKey] = duplicate with { IsEquipped = true };
-            return true;
-        }
+        if (!seen.Add(entity.Address)) return true;
         var stack = entity.GetComponent<Stack>();
         int quantity = stack?.Size ?? 1;
         if (quantity < 1 || quantity > 10000000) return false;
@@ -85,22 +119,18 @@ internal sealed class InventoryReader(GameController controller, NinjaPriceBridg
             name += $" (L{itemBase.CurrencyItemLevel})";
         if (itemBase?.isCorrupted == true) name += " [corrupted]";
 
-        bool fungible = !equipped && stack?.Info?.MaxStackSize > 1;
+        bool fungible = stack?.Info?.MaxStackSize > 1;
         string key = fungible ? "stack:" + entity.Path + ":" + name
             : "inventory:" + entity.Address + ":" + entity.Path;
-        double? unit = equipped ? null : prices.GetUnitPrice(entity, fungible ? key : key + ":" + name, now);
+        double? unit = prices.GetUnitPrice(entity, fungible ? key : key + ":" + name, now);
         if (result.TryGetValue(key, out var current))
         {
             if (!fungible) return false;
-            result[key] = current with { Quantity = checked(current.Quantity + quantity), UnitExalted = unit ?? current.UnitExalted,
-                IsEquipped = current.IsEquipped || equipped };
+            result[key] = current with { Quantity = checked(current.Quantity + quantity), UnitExalted = unit ?? current.UnitExalted };
         }
-        else result[key] = new ItemSnapshot(key, name, quantity, unit, equipped);
+        else result[key] = new ItemSnapshot(key, name, quantity, unit);
 
-        var sockets = entity.GetComponent<Sockets>();
-        if (sockets?.SocketedItems is { } inserted)
-            foreach (var socketed in inserted)
-                if (socketed?.ItemEntity is { } part && !ReadItem(part, now, result, seen, true)) return false;
+        if (!fungible) RememberSockets(entity, result, seen);
         return true;
     }
 }

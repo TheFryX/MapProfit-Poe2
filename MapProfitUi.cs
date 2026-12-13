@@ -95,7 +95,10 @@ public sealed partial class MapProfitPlugin
             .Select(g => new { g.Key.Name, g.Key.Unknown, Quantity = g.Sum(x => x.Quantity), Exalted = g.Sum(x => x.Exalted), LastPickup = g.Max(x => x.LastPickupUtc), Keys = g.Select(x => x.Key).ToArray() })
             .Where(x => x.Quantity != 0 || Math.Abs(x.Exalted) > 0.000001).ToList();
         var priced = rows.Where(x => !x.Unknown).OrderByDescending(x => x.Exalted).ToList();
-        if (rows.Count == 0) ImGui.TextColored(Muted, "No loot recorded yet");
+        if (compact && _tracker.InCombatArea && !Settings.Pause && !_ledger.HasBaseline)
+            ImGui.TextColored(Gold, _status);
+        else if (rows.Count == 0)
+            ImGui.TextColored(Muted, "No loot recorded yet");
         bool canCorrect = !compact && _tracker.Session.Runs.Contains(run);
         if (ImGui.BeginTable("Loot" + run.Id, canCorrect ? 3 : 2, ImGuiTableFlags.SizingStretchProp))
         {
