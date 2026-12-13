@@ -16,15 +16,15 @@ public sealed partial class MapProfitPlugin
         if (Settings.ShowAverages)
         {
             string average = all.Count > 0
-                ? $"Avg: {Money(all.AverageProfit)} ex/map | {Duration(all.AverageSeconds)}"
-                : "Avg: -- ex/map | --:--";
+                ? $"Avg: {Money(DisplayValue(all.AverageProfit))} {CurrencyUnit}/map | {Duration(all.AverageSeconds)}"
+                : $"Avg: -- {CurrencyUnit}/map | --:--";
             ImGui.TextColored(Muted, Fit(average, ImGui.GetContentRegionAvail().X));
         }
         if (Settings.ShowRecentMaps)
         {
             var recent = MapStatistics.From(_tracker.Session, RecentWindow);
             string sample = recent.Count < RecentWindow ? $"{recent.Count}/{RecentWindow}" : RecentWindow.ToString();
-            string rate = recent.HasRate ? Money(recent.ExaltedPerHour) + " ex/h" : "collecting maps";
+            string rate = recent.HasRate ? $"{Money(DisplayValue(recent.ExaltedPerHour))} {CurrencyUnit}/h" : "collecting maps";
             double? change = RelativeRate(recent, all);
             string comparison = change.HasValue ? $" ({Percent(change.Value)})" : "";
             ImGui.TextColored(Muted, Fit($"Last {sample}: {rate}{comparison}", ImGui.GetContentRegionAvail().X));
@@ -42,8 +42,8 @@ public sealed partial class MapProfitPlugin
         var all = MapStatistics.From(session);
         if (!ImGui.BeginTable("MapAverages", 6, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp)) return;
         ImGui.TableSetupColumn("Range"); ImGui.TableSetupColumn("Maps");
-        ImGui.TableSetupColumn("Avg ex/map"); ImGui.TableSetupColumn("Avg time");
-        ImGui.TableSetupColumn("ex/h"); ImGui.TableSetupColumn("vs session");
+        ImGui.TableSetupColumn($"Avg {CurrencyUnit}/map"); ImGui.TableSetupColumn("Avg time");
+        ImGui.TableSetupColumn($"{CurrencyUnit}/h"); ImGui.TableSetupColumn("vs session");
         ImGui.TableHeadersRow();
         foreach (int limit in new[] { 0, 5, 10, 20 })
         {
@@ -52,9 +52,9 @@ public sealed partial class MapProfitPlugin
             ImGui.TextUnformatted(limit == 0 ? "Session" : $"Last {limit}");
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(limit == 0 ? sample.Count.ToString() : $"{sample.Count}/{limit}");
-            ImGui.TableNextColumn(); ImGui.TextUnformatted(sample.Count > 0 ? Money(sample.AverageProfit) : "--");
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(sample.Count > 0 ? Money(DisplayValue(sample.AverageProfit)) : "--");
             ImGui.TableNextColumn(); ImGui.TextUnformatted(sample.Count > 0 ? Duration(sample.AverageSeconds) : "--:--");
-            ImGui.TableNextColumn(); ImGui.TextUnformatted(sample.HasRate ? Money(sample.ExaltedPerHour) : "--");
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(sample.HasRate ? Money(DisplayValue(sample.ExaltedPerHour)) : "--");
             ImGui.TableNextColumn();
             double? change = limit == 0 ? null : RelativeRate(sample, all);
             if (change.HasValue) ImGui.TextColored(change.Value >= 0 ? Green : Red, Percent(change.Value));

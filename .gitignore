@@ -1,0 +1,15 @@
+bin/
+obj/
+.obj/
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.pdb
+*.cache
+*.log
+Errors.txt
+TestResults/
+Thumbs.db
+.DS_Store

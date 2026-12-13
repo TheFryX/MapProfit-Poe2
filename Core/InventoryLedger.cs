@@ -5,8 +5,14 @@ public sealed class InventoryLedger
     private Dictionary<string, ItemSnapshot>? _previous;
     private readonly Dictionary<string, int> _pendingRemovals = [];
     private readonly HashSet<string> _equippedOwnership = [];
+    private readonly HashSet<long> _equippedAddresses = [];
     public bool HasBaseline => _previous != null;
-    public void Forget() { _previous = null; _pendingRemovals.Clear(); _equippedOwnership.Clear(); }
+    public bool IsEquippedAddress(long address) => _equippedAddresses.Contains(address);
+    public void RememberEquipped(IEnumerable<long> addresses)
+    {
+        foreach (var address in addresses) _equippedAddresses.Add(address);
+    }
+    public void Forget() { _previous = null; _pendingRemovals.Clear(); _equippedOwnership.Clear(); _equippedAddresses.Clear(); }
     public void Rebase(IReadOnlyDictionary<string, ItemSnapshot> snapshot)
     {
         _previous = new(snapshot);
@@ -63,8 +69,10 @@ public sealed class InventoryLedger
             var item = after ?? before!;
             var quote = after?.UnitExalted ?? before?.UnitExalted;
             if (!run.Loot.TryGetValue(key, out var entry))
-                run.Loot[key] = entry = new LootEntry { Key = key, Name = item.Name };
+                run.Loot[key] = entry = new LootEntry { Key = key, Name = item.Name, IsNonUniqueEquipment = item.IsNonUniqueEquipment, IsUnique = item.IsUnique };
             entry.Quantity += delta;
+            entry.IsNonUniqueEquipment = item.IsNonUniqueEquipment;
+            entry.IsUnique = item.IsUnique;
             entry.UnitExalted ??= quote;
             entry.Exalted = entry.UnitExalted is > 0 ? entry.Quantity * entry.UnitExalted.Value : 0;
             entry.UnpricedQuantity = entry.UnitExalted is > 0 ? 0 : entry.Quantity;
@@ -78,12 +86,14 @@ public sealed class InventoryLedger
 public sealed class SnapshotGate
 {
     private Dictionary<string, ItemSnapshot>? _candidate;
-    public void Reset() => _candidate = null;
+    private int _matches;
+    public void Reset() { _candidate = null; _matches = 0; }
     public bool Accept(IReadOnlyDictionary<string, ItemSnapshot> snapshot)
     {
         bool matches = _candidate != null && _candidate.Count == snapshot.Count &&
             snapshot.All(x => _candidate.TryGetValue(x.Key, out var previous) && previous.Quantity == x.Value.Quantity);
         _candidate = new(snapshot);
-        return matches;
+        _matches = matches ? _matches + 1 : 0;
+        return _matches >= 2;
     }
 }
