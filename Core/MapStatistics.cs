@@ -20,12 +20,13 @@ public sealed record MapStatistics(int Count, double Profit, double Seconds)
 
 public sealed record SummaryLoot(string Name, int Quantity, double Exalted);
 
-public sealed record MapExitSummary(string Name, double Profit, double Seconds, SummaryLoot[] TopLoot)
+public sealed record MapExitSummary(string Name, double Profit, double Seconds, SummaryLoot[] TopLoot, long? GoldGained, double? GoldPerHour)
 {
     public static MapExitSummary From(MapRun run, double minPrice = 0, Func<LootEntry, bool>? exclude = null) => new(run.Name, run.ProfitExalted, run.ActiveSeconds,
         run.Loot.Values.Where(e => e.Quantity > 0 && e.Exalted > 0 && e.UnpricedQuantity == 0 && (exclude == null || !exclude(e)))
             .GroupBy(e => e.Name)
             .Select(g => new SummaryLoot(g.Key, g.Sum(e => e.Quantity), g.Sum(e => e.Exalted)))
             .Where(e => minPrice <= 0 || e.Exalted >= minPrice - 1e-9)
-            .OrderByDescending(e => e.Exalted).ThenBy(e => e.Name).Take(3).ToArray());
+            .OrderByDescending(e => e.Exalted).ThenBy(e => e.Name).Take(3).ToArray(),
+        run.GoldStartSeconds.HasValue ? run.GoldGained : null, run.GoldPerHour);
 }

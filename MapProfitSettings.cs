@@ -11,6 +11,8 @@ public sealed class MapProfitSettings : ISettings
     public ToggleNode Enable { get; set; } = new(true);
     [Menu("Show overlay")] public ToggleNode ShowOverlay { get; set; } = new(true);
     [Menu("Collapsed panel")] public ToggleNode Collapsed { get; set; } = new(false);
+    [Menu("Show gold and gold/h", "Live map and session rates. Only increases in the gold balance are counted. Hiding this row keeps tracking active.")]
+    public ToggleNode ShowGold { get; set; } = new(true);
     [Menu("Show averages per map")] public ToggleNode ShowAverages { get; set; } = new(true);
     [Menu("Show recent maps comparison")] public ToggleNode ShowRecentMaps { get; set; } = new(true);
     [Menu("Show small summary after map exit")] public ToggleNode ShowExitSummary { get; set; } = new(true);
@@ -29,7 +31,7 @@ public sealed class MapProfitSettings : ISettings
     [Menu("Hide items without price")] public ToggleNode HideUnpriced { get; set; } = new(false);
     [Menu("Hide non-unique equipment")] public ToggleNode HideNonUniqueEquipment { get; set; } = new(false);
     [Menu("Hide items below minimum price")] public ToggleNode HideBelowMinPrice { get; set; } = new(false);
-    [Menu("Minimum displayed price (ex / c)")] public RangeNode<float> MinDisplayPrice { get; set; } = new(1f, 0f, 100f);
+    [Menu("Minimum displayed price (ex / c)")] public RangeNode<float> MinDisplayPrice { get; set; } = new(1f, 0f, 1000f);
     [Menu("Show session summary")] public ToggleNode ShowSession { get; set; } = new(true);
     [Menu("Show panel in hideout / town")] public ToggleNode ShowInTown { get; set; } = new(true);
     [Menu("Hide panel behind large game panels")] public ToggleNode HideWithPanels { get; set; } = new(false);

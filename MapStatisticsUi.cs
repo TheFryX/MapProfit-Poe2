@@ -67,6 +67,11 @@ public sealed partial class MapProfitPlugin
     private void DrawStatisticsOptions()
     {
         ImGui.Separator();
+        bool showGold = Settings.ShowGold.Value;
+        if (ImGui.Checkbox("Show gold and gold/h", ref showGold))
+        {
+            Settings.ShowGold.Value = showGold; SavePanelSettings();
+        }
         bool averages = Settings.ShowAverages.Value;
         if (ImGui.Checkbox("Average profit / time per map", ref averages))
         {

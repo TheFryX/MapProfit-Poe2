@@ -36,9 +36,11 @@ internal sealed class NinjaPriceBridge(GameController controller)
             try
             {
                 var method = controller.PluginBridge.GetMethod<Func<Entity, double>>("NinjaPrice.GetValue");
-                var baseMethod = controller.PluginBridge.GetMethod<Func<BaseItemType, double>>("NinjaPrice.GetBaseItemTypeValue");
                 if (method != _getValue) { Clear(); _getValue = method; }
-                _getBaseValue = baseMethod;
+                // Chaos conversion is optional. Losing that method must not disable Exalted quotes.
+                try { _getBaseValue = controller.PluginBridge.GetMethod<Func<BaseItemType, double>>("NinjaPrice.GetBaseItemTypeValue"); }
+                catch { _getBaseValue = null; }
+                if (_getBaseValue == null) { ChaosExalted = null; _nextRate = 0; }
                 Status = _getValue == null ? "Enable NinjaPricer to get prices" : "NinjaPricer connected";
             }
             catch { Clear(); _getValue = null; _getBaseValue = null; ChaosExalted = null; Status = "NinjaPricer bridge unavailable"; }
@@ -53,7 +55,7 @@ internal sealed class NinjaPriceBridge(GameController controller)
                 ChaosExalted = double.IsFinite(rate) && rate > 0 ? rate : null;
                 _nextRate = now + (ChaosExalted.HasValue ? 30000 : 3000);
             }
-            catch { _nextRate = now + 3000; }
+            catch { ChaosExalted = null; _nextRate = now + 3000; }
         }
         if (_getValue == null) return;
         long start = Stopwatch.GetTimestamp();
@@ -76,5 +78,9 @@ internal sealed class NinjaPriceBridge(GameController controller)
             if (++calls >= 6 || Stopwatch.GetElapsedTime(start).TotalMilliseconds >= 3) break;
         }
     }
-    public void Clear() { _cache.Clear(); _pending.Clear(); _queue.Clear(); }
+    public void Clear()
+    {
+        _cache.Clear(); _pending.Clear(); _queue.Clear();
+        _chaosType = null; ChaosExalted = null; _nextRate = 0;
+    }
 }

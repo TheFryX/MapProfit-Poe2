@@ -31,7 +31,8 @@ public sealed partial class MapProfitPlugin
         ImGui.PushFont(ImGui.GetFont(), ImGui.GetFontSize() * Math.Min(Settings.FontScale.Value, 1f));
         var screen = ImGui.GetIO().DisplaySize;
         float width = Math.Max(100, Math.Min(250, screen.X - 16));
-        float height = 20 + (3 + Math.Max(1, summary.TopLoot.Length)) * ImGui.GetTextLineHeightWithSpacing();
+        bool showGold = Settings.ShowGold && summary.GoldGained.HasValue;
+        float height = 20 + (3 + (showGold ? 1 : 0) + Math.Max(1, summary.TopLoot.Length)) * ImGui.GetTextLineHeightWithSpacing();
         const float gap = 8;
         float x = _mainPanelPosition.X + _mainPanelSize.X + gap;
         float y = _mainPanelPosition.Y;
@@ -59,6 +60,7 @@ public sealed partial class MapProfitPlugin
         {
             ImGui.TextColored(Gold, Fit(summary.Name, ImGui.GetContentRegionAvail().X));
             ImGui.TextColored(summary.Profit >= 0 ? Green : Red, $"{Signed(DisplayValue(summary.Profit))} {CurrencyUnit}  |  {Duration(summary.Seconds)}");
+            if (showGold) DrawGoldLine("", summary.GoldGained, summary.GoldPerHour);
             ImGui.Separator();
             if (summary.TopLoot.Length == 0) ImGui.TextColored(Muted, "No priced loot");
             else if (ImGui.BeginTable("ExitTopLoot", 2, ImGuiTableFlags.SizingStretchProp))

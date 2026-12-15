@@ -62,6 +62,12 @@ public sealed partial class MapProfitPlugin
                     $"{Money(DisplayValue(mapRate))} {CurrencyUnit}/h (current map)");
                 ImGui.TextColored(Green, SessionRate(_tracker.Session) + " (session)");
                 ImGui.SameLine(); ImGui.TextColored(Muted, $"[{_tracker.Session.Runs.Count} maps]");
+                if (Settings.ShowGold)
+                {
+                    DrawGoldLine("Map", run.GoldStartSeconds.HasValue ? run.GoldGained : null, run.GoldPerHour);
+                    if (Settings.ShowSession && !Settings.Collapsed)
+                        DrawSessionGold(_tracker.Session);
+                }
                 ImGui.Separator();
                 ImGui.TextColored(run.ProfitExalted >= 0 ? Green : Red, $"Total: {Signed(DisplayValue(run.ProfitExalted))} {CurrencyUnit}");
                 if (!Settings.Collapsed)
@@ -173,13 +179,15 @@ public sealed partial class MapProfitPlugin
             DrawSessionArchives();
             var displayed = _archivePreview?.Data ?? _tracker.Session;
             ImGui.TextColored(Green, $"{displayed.Runs.Count} maps | {Signed(DisplayValue(displayed.ProfitExalted))} {CurrencyUnit} | {SessionRate(displayed)}");
-            ImGui.TextDisabled($"Rate: {displayed.RateMapCount} map checkpoints / {Duration(displayed.RateSeconds)}. Updates on map exit.");
+            if (Settings.ShowGold) DrawSessionGold(displayed);
+            ImGui.TextDisabled($"{CurrencyUnit}/h: {displayed.RateMapCount} map checkpoints / {Duration(displayed.RateSeconds)}. Updates on map exit.");
             DrawStatisticsComparison(displayed);
             ImGui.Separator();
-            if (ImGui.BeginTable("Runs", 5, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY, new Vector2(0, 230)))
+            if (ImGui.BeginTable("Runs", Settings.ShowGold ? 7 : 5, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY, new Vector2(0, 230)))
             {
                 ImGui.TableSetupColumn("Map"); ImGui.TableSetupColumn("Started");
                 ImGui.TableSetupColumn("Time"); ImGui.TableSetupColumn($"Profit ({CurrencyUnit})"); ImGui.TableSetupColumn($"{CurrencyUnit}/h");
+                if (Settings.ShowGold) { ImGui.TableSetupColumn("Gold"); ImGui.TableSetupColumn("Gold/h"); }
                 ImGui.TableSetupScrollFreeze(0, 1); ImGui.TableHeadersRow();
                 foreach (var run in displayed.Runs.AsEnumerable().Reverse())
                 {
@@ -189,6 +197,11 @@ public sealed partial class MapProfitPlugin
                     ImGui.TableNextColumn(); ImGui.TextUnformatted(Duration(run.ActiveSeconds));
                     ImGui.TableNextColumn(); ImGui.TextColored(run.ProfitExalted >= 0 ? Green : Red, Signed(DisplayValue(run.ProfitExalted)));
                     ImGui.TableNextColumn(); ImGui.TextUnformatted(Money(DisplayValue(run.ExaltedPerHour)));
+                    if (Settings.ShowGold)
+                    {
+                        ImGui.TableNextColumn(); ImGui.TextColored(Gold, run.GoldStartSeconds.HasValue ? GoldNumber(run.GoldGained) : "--");
+                        ImGui.TableNextColumn(); ImGui.TextColored(Gold, run.GoldPerHour is double rate ? GoldNumber(rate) : "--");
+                    }
                 }
                 ImGui.EndTable();
             }
@@ -208,11 +221,12 @@ public sealed partial class MapProfitPlugin
 
     public override void DrawSettings()
     {
-        ImGui.TextColored(Gold, "Map Profit 1.3.0 | PoE2");
+        ImGui.TextColored(Gold, "Map Profit 1.4.0 | PoE2");
         base.DrawSettings();
         ImGui.Separator();
         ImGui.TextWrapped("Tracks picked-up inventory changes. Spending / dropping in a map subtracts value; stash, trade and town changes do not. NinjaPricer provides prices in Exalted Orbs (ex), optionally converted to Chaos Orbs (c). No Price items are excluded from totals.");
         ImGui.TextWrapped("Session currency/h uses map-exit checkpoints, weighted by map time. The current unfinished segment is not extrapolated. First estimate requires at least 2 minutes across checkpointed maps. No preparation time or new entry investment is added.");
+        ImGui.TextWrapped("Gold/h updates live for the current map and session. Positive balance changes count during map play. Spending does not subtract gold. Older maps without gold data are excluded.");
         if (ImGui.Button("Open history / full loot")) Settings.ShowHistory.Value = true;
         if (ImGui.Button("Start a new run in this area")) NewRun();
         if (ImGui.Button("New session (archive current)")) NewSession();
@@ -252,6 +266,23 @@ public sealed partial class MapProfitPlugin
     private double MinPriceExalted => Settings.HideBelowMinPrice
         ? Math.Max(0, Settings.MinDisplayPrice.Value) * (UseChaos ? _prices.ChaosExalted!.Value : 1.0)
         : 0;
+
+    private static string GoldNumber(double value) => value.ToString("N0", CultureInfo.InvariantCulture).Replace(',', ' ');
+
+    private static void DrawSessionGold(ProfitSession session) =>
+        DrawGoldLine("Session", session.Runs.Any(r => r.GoldStartSeconds.HasValue) ? session.GoldGained : null, session.GoldPerHour);
+
+    private static void DrawGoldLine(string label, long? gained, double? rate)
+    {
+        string prefix = label.Length > 0 ? label + "  " : "";
+        string total = gained.HasValue ? "+" + GoldNumber(gained.Value) : "--";
+        string hourly = rate.HasValue ? GoldNumber(rate.Value) : "--";
+        string text = $"{prefix}{total}  |  {hourly} gold/h";
+        if (ImGui.CalcTextSize(text).X > ImGui.GetContentRegionAvail().X)
+            text = $"{prefix}{hourly} gold/h";
+        ImGui.TextColored(Gold, text);
+    }
+
     private static string Money(double value) => value.ToString("0.00", CultureInfo.InvariantCulture);
     private string SessionRate(ProfitSession session) => session.HasReliableRate ? $"{Money(DisplayValue(session.ExaltedPerHour))} {CurrencyUnit}/h" : $"-- {CurrencyUnit}/h (collecting maps)";
     private Vector4 LootColor(int quantity, DateTimeOffset lastPickup)

@@ -14,6 +14,7 @@ namespace MapProfit;
 public sealed partial class MapProfitPlugin : BaseSettingsPlugin<MapProfitSettings>
 {
     private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly GoldLedger _gold = new();
     private readonly InventoryLedger _ledger = new();
     private readonly SnapshotGate _gate = new();
     private RunTracker _tracker = new(new ProfitSession());
@@ -47,7 +48,7 @@ public sealed partial class MapProfitPlugin : BaseSettingsPlugin<MapProfitSettin
     public override void AreaChange(AreaInstance area)
     {
         _timing = false;
-        _ledger.Forget();
+        _gold.Forget(); _ledger.Forget();
         _gate.Reset();
         _prices?.Clear();
         _settleUntil = _clock.ElapsedMilliseconds + Settings.SettleMs.Value;
@@ -62,7 +63,7 @@ public sealed partial class MapProfitPlugin : BaseSettingsPlugin<MapProfitSettin
         if (!Settings.Enable || !GameController.InGame || GameController.IsLoading || GameController.Player == null)
         {
             _timing = false;
-            _ledger.Forget();
+            _gold.Forget(); _ledger.Forget();
             _gate.Reset();
             _settleUntil = now + Settings.SettleMs.Value;
             _status = "Waiting for game / loading";
@@ -71,7 +72,7 @@ public sealed partial class MapProfitPlugin : BaseSettingsPlugin<MapProfitSettin
         try
         {
             var area = GameController.Area.CurrentArea;
-            if (area?.Area == null) { _status = "Waiting for area"; return; }
+            if (area?.Area == null) { _gold.Forget(); _status = "Waiting for area"; return; }
             var process = GameController.Window.Process;
             if (_processId != process.Id)
             {
@@ -83,7 +84,7 @@ public sealed partial class MapProfitPlugin : BaseSettingsPlugin<MapProfitSettin
             }
             var playerName = GameController.Player.GetComponent<Player>()?.PlayerName;
             var league = GameController.IngameState.ServerData.League;
-            if (string.IsNullOrWhiteSpace(playerName) || string.IsNullOrWhiteSpace(league)) { _status = "Waiting for character and league"; return; }
+            if (string.IsNullOrWhiteSpace(playerName) || string.IsNullOrWhiteSpace(league)) { _gold.Forget(); _status = "Waiting for character and league"; return; }
             string character = league + " / " + playerName;
             if (_character != character && !LoadCharacter(character)) return;
             string key = _gameLifetime + ":" + area.Area.Id + ":" + area.Hash;
@@ -102,7 +103,7 @@ public sealed partial class MapProfitPlugin : BaseSettingsPlugin<MapProfitSettin
             bool paused = Settings.Pause.Value;
             if (paused != _wasPaused)
             {
-                _ledger.Forget(); _gate.Reset(); _timing = false; _wasPaused = paused;
+                _gold.Forget(); _ledger.Forget(); _gate.Reset(); _timing = false; _wasPaused = paused;
             }
             if (_timing && !paused && !peaceful && elapsed <= 2)
                 _tracker.AddTime(elapsed);
@@ -115,8 +116,13 @@ public sealed partial class MapProfitPlugin : BaseSettingsPlugin<MapProfitSettin
             bool suppress = paused || peaceful || transfer != null;
             if (suppress != _wasSuppressed)
             {
-                _ledger.Forget(); _gate.Reset(); _wasSuppressed = suppress;
-                if (!suppress) _settleUntil = Math.Max(_settleUntil, now + 300);
+                _gold.Forget(); _ledger.Forget(); _gate.Reset(); _wasSuppressed = suppress;
+                if (!suppress)
+                {
+                    _settleUntil = Math.Max(_settleUntil, now + 300);
+                    _status = "Waiting for inventory to settle";
+                    return;
+                }
             }
             if (suppress || _tracker.Session.Current == null)
             {
@@ -124,6 +130,9 @@ public sealed partial class MapProfitPlugin : BaseSettingsPlugin<MapProfitSettin
                     transfer != null ? transfer + " open - not recording" : "Waiting for map";
                 return;
             }
+            // A missing price bridge or a failed inventory read must not stop gold tracking.
+            try { _gold.Observe(_tracker.Session.Current, GameController.IngameState.ServerData.Gold); }
+            catch { _gold.Forget(); }
             if (!_inventory.TryRead(now, _ledger.IsEquippedAddress, out var snapshot, out var equipped, out var reason))
             {
                 _gate.Reset(); _status = reason; return;
@@ -139,7 +148,7 @@ public sealed partial class MapProfitPlugin : BaseSettingsPlugin<MapProfitSettin
         }
         catch (Exception ex)
         {
-            _gate.Reset();
+            _gold.Forget(); _gate.Reset();
             _status = "Waiting for a valid read: " + ex.GetType().Name;
         }
     }
@@ -194,7 +203,7 @@ public sealed partial class MapProfitPlugin : BaseSettingsPlugin<MapProfitSettin
         _archivePreview = null;
         _archives.Clear();
         _showArchives = false;
-        _ledger.Forget(); _gate.Reset();
+        _gold.Forget(); _ledger.Forget(); _gate.Reset();
         return true;
     }
 
@@ -220,7 +229,7 @@ public sealed partial class MapProfitPlugin : BaseSettingsPlugin<MapProfitSettin
             _areaKey = null;
             _selectedRun = null;
             _archivePreview = null;
-            _ledger.Forget(); _gate.Reset(); _timing = false;
+            _gold.Forget(); _ledger.Forget(); _gate.Reset(); _timing = false;
             RefreshArchives();
             _notice = "New session started; previous session archived";
         }
@@ -232,7 +241,7 @@ public sealed partial class MapProfitPlugin : BaseSettingsPlugin<MapProfitSettin
         if (_areaKey == null || !_tracker.InCombatArea) return;
         var area = GameController.Area.CurrentArea;
         _tracker.Enter(_areaKey, area.DisplayName, false, false, 0, true);
-        _ledger.Forget(); _gate.Reset();
+        _gold.Forget(); _ledger.Forget(); _gate.Reset();
         SaveSession();
     }
 

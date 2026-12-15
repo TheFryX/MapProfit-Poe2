@@ -64,7 +64,7 @@ public sealed partial class MapProfitPlugin
             _areaKey = null;
             _selectedRun = null;
             _archivePreview = null;
-            _ledger.Forget(); _gate.Reset(); _prices.Clear(); _timing = false;
+            _gold.Forget(); _ledger.Forget(); _gate.Reset(); _prices.Clear(); _timing = false;
             _settleUntil = _clock.ElapsedMilliseconds + Settings.SettleMs.Value;
             _storageError = null;
             _notice = $"Restored session from {restored.Started.ToLocalTime():yyyy-MM-dd HH:mm}. Previous active session archived.";

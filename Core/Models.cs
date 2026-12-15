@@ -25,6 +25,11 @@ public sealed class MapRun
     public DateTimeOffset LastVisited { get; set; } = DateTimeOffset.UtcNow;
     public List<string> Areas { get; set; } = [];
     public double ActiveSeconds { get; set; }
+    public long GoldGained { get; set; }
+    // Old sessions have no gold observations. Start their clock on the first new sample.
+    public double? GoldStartSeconds { get; set; }
+    [JsonIgnore] public double GoldSeconds => Math.Max(0, ActiveSeconds - (GoldStartSeconds ?? ActiveSeconds));
+    [JsonIgnore] public double? GoldPerHour => GoldSeconds >= 1 ? GoldGained * 3600d / GoldSeconds : null;
     public double EntryCostExalted { get; set; }
     public double? RateProfitExalted { get; set; }
     public double RateActiveSeconds { get; set; }
@@ -51,6 +56,9 @@ public sealed class ProfitSession
     [JsonIgnore] public MapRun? Current => Runs.Find(x => x.Id == CurrentRunId);
     [JsonIgnore] public double ProfitExalted => Runs.Sum(x => x.ProfitExalted);
     [JsonIgnore] public double ActiveSeconds => Runs.Sum(x => x.ActiveSeconds);
+    [JsonIgnore] public long GoldGained => Runs.Sum(r => r.GoldGained);
+    [JsonIgnore] public double GoldSeconds => Runs.Sum(r => r.GoldSeconds);
+    [JsonIgnore] public double? GoldPerHour => GoldSeconds is >= 1 and var seconds ? GoldGained * 3600d / seconds : null;
     [JsonIgnore] public int RateMapCount => Runs.Count(x => x.RateProfitExalted.HasValue && x.RateActiveSeconds > 0);
     [JsonIgnore] public double RateSeconds => Runs.Where(x => x.RateProfitExalted.HasValue).Sum(x => x.RateActiveSeconds);
     [JsonIgnore] public bool HasReliableRate => RateMapCount > 0 && RateSeconds >= 120;

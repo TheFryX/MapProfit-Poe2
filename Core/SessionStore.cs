@@ -31,13 +31,16 @@ public static class SessionStore
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         using var writer = new StreamWriter(path, false, new UTF8Encoding(true));
-        writer.WriteLine("RunId,Map,Started,ActiveSeconds,EntryCostExalted,ProfitExalted,Item,Quantity,Exalted,UnpricedQuantity");
+        writer.WriteLine("RunId,Map,Started,ActiveSeconds,EntryCostExalted,ProfitExalted,Item,Quantity,Exalted,UnpricedQuantity,MapGoldGained,MapGoldSeconds,MapGoldPerHour");
         foreach (var run in session.Runs)
         {
             var prefix = $"{run.Id},{Cell(run.Name)},{run.Started:O},{Number(run.ActiveSeconds)},{Number(run.EntryCostExalted)},{Number(run.ProfitExalted)}";
+            string gold = run.GoldStartSeconds.HasValue
+                ? $",{run.GoldGained},{Number(run.GoldSeconds)},{(run.GoldPerHour is double rate ? Number(rate) : "")}"
+                : ",,,";
             foreach (var entry in run.Loot.Values.Where(e => e.Quantity != 0))
-                writer.WriteLine($"{prefix},{Cell(entry.Name)},{entry.Quantity},{Number(entry.Exalted)},{entry.UnpricedQuantity}");
-            if (!run.Loot.Values.Any(e => e.Quantity != 0)) writer.WriteLine(prefix + ",,0,0,0");
+                writer.WriteLine($"{prefix},{Cell(entry.Name)},{entry.Quantity},{Number(entry.Exalted)},{entry.UnpricedQuantity}{gold}");
+            if (!run.Loot.Values.Any(e => e.Quantity != 0)) writer.WriteLine(prefix + ",,0,0,0" + gold);
         }
     }
     private static string Number(double value) => value.ToString("0.########", CultureInfo.InvariantCulture);
